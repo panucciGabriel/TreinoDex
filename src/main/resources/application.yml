@@ -1,7 +1,7 @@
 api:
   security:
     token:
-      secret: ${JWT_SECRET:chave_secreta_local_treinodex_123456789}
+      secret: ${JWT_SECRET}
 
 spring:
   datasource:
