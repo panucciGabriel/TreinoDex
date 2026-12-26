@@ -1,290 +1,116 @@
-# 🏋️‍♂️ TreinoDex — Backend API
+<img src="./assets/banner.svg" width="100%" alt="TreinoDex: API para personal trainers. Cada um só acessa os próprios alunos.">
 
-API RESTful desenvolvida em **Spring Boot** para o gerenciamento de treinos. A plataforma permite que Personal Trainers se cadastrem, gerenciem seus alunos, montem rotinas de treino e registrem exercícios detalhados para cada sessão.
+API REST em **Java 21** e **Spring Boot 4** para personal trainers gerenciarem alunos, fichas de treino e exercícios. Projeto pessoal de estudo, com foco em **autenticação e controle de acesso**.
 
-> **Status:** projeto pessoal em desenvolvimento ativo. Construído para estudo aprofundado de Spring Boot, autenticação com JWT e modelagem de dados relacional.
+## O que a API protege
 
----
+<img src="./assets/acesso.svg" width="100%" alt="Com o mesmo ID, o personal dono recebe 200 e outro personal recebe 404.">
 
-## 🚀 Tecnologias
+Ter um token válido não basta: a API confere quem é o dono antes de responder. Em alunos e treinos, o dono já faz parte da busca no banco:
 
-| Camada | Tecnologias |
-|---|---|
-| Linguagem | Java 21 |
-| Framework | Spring Boot 4 (Web MVC, Data JPA, Security, Validation) |
-| Banco de dados | PostgreSQL |
-| Autenticação | Spring Security + JWT (`com.auth0:java-jwt`) |
-| Migrações | Flyway |
-| Documentação | springdoc-openapi (Swagger UI) |
-| Testes | JUnit + Mockito |
-| Build | Maven |
-| Utilitários | Lombok |
-
----
-
-## 🧱 Arquitetura
-
-O código é organizado por **funcionalidade**, e não por tipo técnico — cada recurso concentra seu controller e seus DTOs no mesmo pacote:
-
-```
-com.treinodex.backend
-├── api/                 # Camada de entrada: controllers e DTOs de request/response
-│   ├── auth/            # Registro e login
-│   ├── student/         # Alunos
-│   ├── workout/         # Treinos
-│   └── exercise/        # Exercícios
-├── core/security/       # Configuração do Spring Security, filtro e serviço de JWT
-├── domain/              # Entidades de domínio e repositórios
-└── infra/               # Configurações de infraestrutura
+```java
+Optional<Student> findByIdAndPersonalTrainer(UUID id, User personal);
 ```
 
-**Decisões de projeto:**
+Nos exercícios, a API percorre ficha, aluno e personal, e responde `403` quando o dono é outro.
 
-- **DTOs como `record`** — objetos de transferência imutáveis, sem boilerplate, separando o contrato da API das entidades de domínio.
-- **Identificadores em `UUID`** — evita expor a sequência de crescimento da base e facilita geração distribuída de IDs.
-- **Proteção contra IDOR** — todo acesso a aluno, treino ou exercício é validado contra o usuário do token. Conhecer o `UUID` de um recurso não basta: se ele não pertence a quem está autenticado, a requisição é recusada.
-- **Tratamento global de erros** — as exceções são centralizadas em `infra/exception`, devolvendo resposta padronizada e status HTTP adequado em vez de stack trace.
-- **Schema versionado com Flyway** — a estrutura do banco é código, versionada junto com a aplicação.
-- **Listagens paginadas** — os endpoints de listagem de alunos e exercícios retornam páginas, não coleções inteiras.
+## O que mais tem
 
----
+- **Senhas** guardadas com BCrypt, nunca em texto puro
+- **Paginação** nas listas de alunos e de exercícios
+- **Erros de validação** com o campo e a mensagem, em um só lugar (`@RestControllerAdvice`)
+- **Documentação** no Swagger e **testes unitários** com JUnit 5 e Mockito
 
-## 📖 Documentação interativa
+## Como os dados se ligam
 
-Com a aplicação em execução, a documentação gerada pelo springdoc fica disponível em:
+<img src="./assets/modelo.svg" width="100%" alt="Um personal tem vários alunos, cada aluno tem várias fichas e cada ficha tem vários exercícios.">
 
-```
-http://localhost:8080/swagger-ui/index.html
-```
+## Rotas
 
----
+Fora as de `/auth`, todas exigem `Authorization: Bearer <token>`.
 
-## ✅ Testes
+| Rota | Métodos | Para quê |
+| :--- | :--- | :--- |
+| `/auth/register` | `POST` | Criar conta |
+| `/auth/login` | `POST` | Receber o token |
+| `/students` | `GET` `POST` | Listar e cadastrar alunos |
+| `/students/{id}` | `PUT` `DELETE` | Atualizar e remover um aluno |
+| `/workouts/student/{studentId}` | `GET` `POST` | Listar e criar fichas |
+| `/exercises/workout/{workoutId}` | `GET` `POST` | Listar e adicionar exercícios |
 
-Testes unitários do `StudentController` com **JUnit** e **Mockito**:
+## Como rodar
 
-```bash
-./mvnw test
-```
+Você precisa de Java 21 e Docker. O banco usa a porta `5433`, para não brigar com um PostgreSQL que já esteja na `5432`.
 
----
-
-## 🗄️ Modelo de dados
-
-```
-User (Personal Trainer)
-  └── Student (Aluno)          1:N — cada aluno pertence a um User
-        └── Workout (Treino)   1:N — cada treino pertence a um Student
-              └── Exercise     1:N — cada exercício pertence a um Workout
-```
-
-| Entidade | Descrição |
-|---|---|
-| `User` | Personal Trainer autenticado no sistema |
-| `Student` | Aluno vinculado ao Personal Trainer que o cadastrou |
-| `Workout` | Ficha de treino montada para um aluno |
-| `Exercise` | Exercício de um treino, com séries, repetições, carga e descanso |
-
----
-
-## 🛠️ Executando localmente
-
-### Pré-requisitos
-
-- Java 21
-- Maven
-- PostgreSQL em execução (local ou via Docker)
-
-### 1. Clone o repositório
+**1. Baixe o projeto e suba o banco**
 
 ```bash
 git clone https://github.com/panucciGabriel/TreinoDex.git
 cd TreinoDex
+docker run --name treinodex-db -p 5433:5432 -e POSTGRES_DB=treinodex_db -e POSTGRES_PASSWORD=postgres -d postgres:16
 ```
 
-### 2. Suba o banco de dados
+**2. Defina as variáveis e inicie a API**
 
-Crie um banco chamado `treinodex_db`. Se preferir usar Docker:
+No Windows (PowerShell):
+
+```powershell
+$bytes = New-Object byte[] 32
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+$env:JWT_SECRET = [Convert]::ToBase64String($bytes)
+$env:DB_URL = "jdbc:postgresql://localhost:5433/treinodex_db"
+.\mvnw.cmd spring-boot:run
+```
+
+No Linux ou macOS:
 
 ```bash
-docker run --name treinodex-db \
-  -e POSTGRES_DB=treinodex_db \
-  -e POSTGRES_USER=postgres \
-  -e POSTGRES_PASSWORD=postgres \
-  -p 5432:5432 -d postgres:16
+export JWT_SECRET="$(openssl rand -base64 32)"
+export DB_URL="jdbc:postgresql://localhost:5433/treinodex_db"
+sh mvnw spring-boot:run
 ```
 
-As migrações do Flyway são aplicadas automaticamente na inicialização da aplicação.
+Sem a variável `JWT_SECRET`, a aplicação não inicia. É proposital: nenhuma chave fica no código.
 
-### 3. Configure as variáveis de ambiente
+**3. Crie uma conta e teste**
 
-| Variável | Padrão | Descrição |
-|---|---|---|
-| `DB_URL` | `jdbc:postgresql://localhost:5432/treinodex_db` | URL de conexão |
-| `DB_USER` | `postgres` | Usuário do banco |
-| `DB_PASSWORD` | `postgres` | Senha do banco |
-| `JWT_SECRET` | — | Chave usada para assinar os tokens |
-
-```bash
-export JWT_SECRET="defina-uma-chave-secreta-local"
-```
-
-### 4. Execute
-
-```bash
-./mvnw spring-boot:run
-```
-
-A API sobe em `http://localhost:8080`.
-
----
-
-## 📚 Endpoints
-
-Todos os endpoints, exceto os de autenticação, exigem o cabeçalho:
-
-```
-Authorization: Bearer <token>
-```
-
-### 🔐 Autenticação
-
-<details open>
-<summary><code>POST /auth/register</code> — registra um novo Personal Trainer</summary>
+Abra o Swagger em `http://localhost:8080/swagger-ui/index.html` e envie isto em `POST /auth/register`:
 
 ```json
 {
-  "name": "Gabriel Panucci",
-  "email": "gabriel@exemplo.com",
-  "password": "senha-segura",
+  "name": "Ana",
+  "email": "ana@exemplo.com",
+  "password": "uma-senha",
   "role": "USER"
 }
 ```
 
-Valores aceitos em `role`: `ADMIN`, `USER`, `STUDENT`.
-
-**200 OK** → `User registered successfully!`
-**400 Bad Request** → `Email already exists!`
-</details>
-
-<details open>
-<summary><code>POST /auth/login</code> — autentica e devolve o token</summary>
-
-```json
-{
-  "email": "gabriel@exemplo.com",
-  "password": "senha-segura"
-}
-```
-
-**200 OK**
-
-```json
-{
-  "token": "eyJhbGciOiJIUzI1NiJ9..."
-}
-```
-
-**401 Unauthorized** → `Invalid credentials!`
-</details>
-
-### 🧑‍🎓 Alunos
-
-| Método | Endpoint | Descrição |
-|---|---|---|
-| `POST` | `/students` | Cadastra um aluno |
-| `GET` | `/students` | Lista paginada dos alunos do usuário autenticado |
-| `PUT` | `/students/{id}` | Atualiza um aluno |
-| `DELETE` | `/students/{id}` | Remove um aluno |
+Depois, faça o login em `POST /auth/login`, copie o token e cole no botão **Authorize**.
 
 <details>
-<summary>Exemplo de requisição e resposta</summary>
+<summary><b>Rodar os testes</b></summary>
 
-`POST /students`
-
-```json
-{
-  "name": "Maria Souza",
-  "email": "maria@exemplo.com",
-  "phone": "18999999999"
-}
+```bash
+sh mvnw test "-Dtest=StudentControllerTest"   # unitários, sem banco
+sh mvnw test                                  # todos, com o banco e a DB_URL do passo 2
 ```
 
-**200 OK**
+No Windows, troque `sh mvnw` por `.\mvnw.cmd`. Os testes unitários cobrem a listagem de alunos.
 
-```json
-{
-  "id": "3f2a1c9e-8b4d-4f27-9a11-5c8e2d7b6a03",
-  "name": "Maria Souza",
-  "email": "maria@exemplo.com",
-  "phone": "18999999999"
-}
-```
 </details>
 
-### 🏋️ Treinos
-
-| Método | Endpoint | Descrição |
-|---|---|---|
-| `POST` | `/workouts/student/{studentId}` | Cria uma ficha de treino para o aluno |
-| `GET` | `/workouts/student/{studentId}` | Lista os treinos do aluno |
-
 <details>
-<summary>Exemplo de requisição</summary>
+<summary><b>Próximos passos</b></summary>
 
-`POST /workouts/student/{studentId}`
+- [ ] Remover aluno que já tem fichas (hoje a API responde erro 500)
+- [ ] Testar as regras de acesso entre personais diferentes
+- [ ] Definir o papel do usuário no servidor, e não no cadastro
+- [ ] Ativar o Flyway e versionar todas as tabelas (hoje o Hibernate gera o schema)
+- [ ] Validar a entrada em todos os endpoints (hoje, só em exercícios)
+- [ ] Atualizar e remover treinos e exercícios
 
-```json
-{
-  "name": "Treino A — Peito e Tríceps",
-  "description": "Foco em hipertrofia, 3x por semana",
-  "active": true
-}
-```
-</details>
-
-### 🏃 Exercícios
-
-| Método | Endpoint | Descrição |
-|---|---|---|
-| `POST` | `/exercises/workout/{workoutId}` | Adiciona um exercício ao treino |
-| `GET` | `/exercises/workout/{workoutId}` | Lista paginada dos exercícios do treino |
-
-<details>
-<summary>Exemplo de requisição</summary>
-
-`POST /exercises/workout/{workoutId}`
-
-```json
-{
-  "name": "Supino reto com barra",
-  "sets": 4,
-  "reps": "8-10",
-  "rest": "90s",
-  "weight": "60kg"
-}
-```
-
-`name`, `sets` e `reps` são obrigatórios. `rest` e `weight` são opcionais.
 </details>
 
 ---
 
-## 🗺️ Próximos passos
-
-- [x] Tratamento centralizado de exceções
-- [x] Documentação interativa com Swagger / OpenAPI
-- [x] Paginação nas listagens
-- [x] Testes unitários do `StudentController`
-- [ ] Validação de entrada (`@Valid` + Bean Validation) em todos os endpoints
-- [ ] Atualização e remoção de treinos e exercícios
-- [ ] Ampliar a cobertura de testes para os demais controllers
-- [ ] Containerização da aplicação com Docker
-
----
-
-## 👨‍💻 Autor
-
-**Gabriel Augusto Panucci**
-
-[GitHub](https://github.com/panucciGabriel) · [LinkedIn](https://www.linkedin.com/in/gabriel-panucci)
+Feito por **[Gabriel Panucci](https://github.com/panucciGabriel)** · [LinkedIn](https://www.linkedin.com/in/gabriel-panucci)
